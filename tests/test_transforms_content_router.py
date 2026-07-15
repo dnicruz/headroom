@@ -697,7 +697,7 @@ def test_smart_crusher_log_fallback_runs_for_valid_json(
     monkeypatch.setattr(
         router,
         "_try_ml_compressor",
-        lambda content, context, question=None: (content, len(content.split())),
+        lambda content, context, question=None: (content, 9999),
     )
 
     compressed, _compressed_tokens, strategy_chain = router._apply_strategy_to_content(
