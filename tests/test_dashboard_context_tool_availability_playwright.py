@@ -106,7 +106,7 @@ def _sample_history(*, available: bool, lifetime_tokens_saved: int = 456_700) ->
             },
         ],
         "series": {"daily": [], "weekly": [], "monthly": []},
-        "lifetime": {"tokens_saved": 143_000, "compression_savings_usd": 12.34},
+        "lifetime": {"tokens_saved": lifetime_tokens_saved, "compression_savings_usd": 12.34},
         "cli_filtering": {
             "tool": "rtk",
             "label": "RTK",
@@ -193,12 +193,17 @@ def test_dashboard_session_view_shows_real_zero_row_when_installed_but_zero() ->
         browser.close()
 
 
-def test_dashboard_historical_tab_hides_lifetime_card_when_unavailable() -> None:
-    """The Historical tab's lifetime card stays hidden (same as the existing
-    hard-failure hide-card behavior) when `cli_filtering.available` is False.
+def test_dashboard_historical_tab_shows_lifetime_cards_regardless_of_cli() -> None:
+    """The Historical tab's lifetime cards report proxy-lifetime totals, so they
+    render even when the CLI tool (RTK) is unavailable.
+
+    Dashboard 2.0 dropped the old "RTK Lifetime Saved" card that hid on
+    ``cli_filtering.available == False``. The "Lifetime Tokens Saved" /
+    "Lifetime Compression Savings" cards read the top-level ``lifetime`` block
+    from ``/stats-history``, which is independent of whether RTK is installed.
     """
     stats = _sample_stats(available=True, tokens_saved=5_000)
-    history = _sample_history(available=False)
+    history = _sample_history(available=False, lifetime_tokens_saved=456_700)
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -207,15 +212,20 @@ def test_dashboard_historical_tab_hides_lifetime_card_when_unavailable() -> None
         page.goto("http://headroom.local/dashboard", wait_until="load")
 
         page.get_by_role("button", name="Historical").click()
-        expect(page.get_by_text("Historical Summary")).to_be_visible()
-        expect(page.get_by_text("RTK Lifetime Saved")).to_have_count(0)
+        expect(page.get_by_text("Lifetime Tokens Saved")).to_be_visible()
+        expect(page.get_by_text("456.7k", exact=True)).to_be_visible()
 
         browser.close()
 
 
 def test_dashboard_historical_tab_shows_lifetime_card_when_available() -> None:
-    """The Historical tab's lifetime card still renders the real number when
-    `cli_filtering.available` is True (existing behavior, unchanged).
+    """The Historical tab's lifetime cards render the real proxy-lifetime total.
+
+    Dashboard 2.0 replaced the single "RTK Lifetime Saved" card with the
+    always-on "Lifetime Tokens Saved" / "Lifetime Compression Savings" cards,
+    fed from ``/stats-history``'s top-level ``lifetime`` block. The value also
+    renders as "Latest total" in the Historical Summary, so the card assertion
+    uses ``exact=True`` to match only the bare "456.7k" node.
     """
     stats = _sample_stats(available=True, tokens_saved=5_000)
     history = _sample_history(available=True, lifetime_tokens_saved=456_700)
@@ -227,7 +237,7 @@ def test_dashboard_historical_tab_shows_lifetime_card_when_available() -> None:
         page.goto("http://headroom.local/dashboard", wait_until="load")
 
         page.get_by_role("button", name="Historical").click()
-        expect(page.get_by_text("RTK Lifetime Saved")).to_be_visible()
-        expect(page.get_by_text("456.7k")).to_be_visible()
+        expect(page.get_by_text("Lifetime Tokens Saved")).to_be_visible()
+        expect(page.get_by_text("456.7k", exact=True)).to_be_visible()
 
         browser.close()
