@@ -7157,7 +7157,11 @@ def opencode(
             _setup_headroom_mcp(OpencodeRegistrar(), actual_port, verbose=verbose, force=True)
 
     env, env_vars_display = _build_opencode_launch_env(
-        actual_port, os.environ, project=_project_name_from_cwd(), include_mcp=not no_mcp
+        actual_port,
+        os.environ,
+        project=_project_name_from_cwd(),
+        include_mcp=not no_mcp,
+        extra_models=extra_models,
     )
 
     # Inject Headroom provider into OpenCode config so traffic routes through proxy.
