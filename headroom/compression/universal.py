@@ -196,6 +196,37 @@ class UniversalCompressor:
             logger.warning("Kompress compression failed: %s", e)
             return self._simple_compress(text)
 
+    @staticmethod
+    def _safe_truncate_boundary(text: str, pos: int) -> int:
+        """Nudge a truncation boundary to the next position that doesn't split
+        a JSON backslash escape.
+
+        A span passed here may be raw JSON string content (quotes and escapes
+        intact, not decoded), so cutting inside an escape - a 2-character form
+        like "\\n"/"\\""/"\\\\", or the 6-character "\\uXXXX" unicode form -
+        produces invalid JSON (a dangling backslash, or a truncated \\u with
+        fewer than 4 hex digits).
+
+        Walks `text` as a sequence of JSON string tokens from the start,
+        treating "\\" + the next character as one atomic unit (expanded to 6
+        characters when that next character is "u"), and returns the first
+        token boundary at or after `pos`. Backslash-run parity alone isn't
+        enough here: it correctly flags a split 2-character escape, but a cut
+        landing among the hex digits of "\\uXXXX" (after the "u", not
+        immediately after the backslash) has no backslash immediately before
+        it at all, so a purely backward-looking check misses it.
+        """
+        if pos <= 0 or pos >= len(text):
+            return pos
+        i = 0
+        n = len(text)
+        while i < pos:
+            if text[i] == "\\" and i + 1 < n:
+                i += 6 if text[i + 1] == "u" else 2
+            else:
+                i += 1
+        return i
+
     def _simple_compress(self, text: str) -> str:
         """Simple compression fallback (truncation with indicator).
 
@@ -214,6 +245,18 @@ class UniversalCompressor:
         # JSON string value, and a raw newline there produces invalid JSON.
         keep_start = target_len * 2 // 3
         keep_end = target_len // 3
+
+        # Same reasoning applies to where the cut itself falls: nudge both
+        # boundaries off a split backslash escape pair (e.g. a truncated
+        # "\n" or "\"") rather than just the separator between them. Cap the
+        # end boundary so a nudge can't zero out an originally-nonzero
+        # keep_end (text[-0:] is the whole string, not empty).
+        keep_start = self._safe_truncate_boundary(text, keep_start)
+        end_boundary = self._safe_truncate_boundary(text, len(text) - keep_end)
+        if keep_end > 0:
+            end_boundary = min(end_boundary, len(text) - 1)
+        keep_start = min(keep_start, end_boundary)
+        keep_end = len(text) - end_boundary
 
         return text[:keep_start] + " ...[compressed]... " + text[-keep_end:]
 
